@@ -279,3 +279,112 @@ fn test_anonymous_quarantine_isolation() {
         "Ticket deve estar marcado como triaged = true após liberação"
     );
 }
+
+/// Cenário 5 (Borda/Mutação): test_pow_validator_lifecycle
+/// Valida geração de desafio, resolução correta com nonce, rejeição de token expirado,
+/// rejeição de assinatura HMAC adulterada e rejeição de nonce com dificuldade insuficiente.
+#[test]
+fn test_pow_validator_lifecycle() {
+    use kontur::core::PoWValidator;
+
+    let secret = b"segredo-soberano-kontur-2026";
+    // 8 bits de dificuldade (1 byte zero no início do SHA-256)
+    let validator = PoWValidator::new(secret, 8, 300);
+
+    let now = 1700000000;
+    let challenge = validator.generate_challenge("random-salt-123", now);
+
+    // 1. Mineração determinística de nonce válido
+    let mut valid_nonce = 0;
+    loop {
+        if validator
+            .verify_challenge_and_solution(&challenge, valid_nonce, now)
+            .is_ok()
+        {
+            break;
+        }
+        valid_nonce += 1;
+        assert!(
+            valid_nonce < 100000,
+            "Nonce deve ser encontrado rapidamente"
+        );
+    }
+
+    // 2. Rejeição de desafio expirado (> 300 segundos depois)
+    let expired_now = now + 301;
+    let expired_err = validator.verify_challenge_and_solution(&challenge, valid_nonce, expired_now);
+    assert_eq!(expired_err, Err("Desafio expirado"));
+
+    // 3. Rejeição de HMAC adulterado
+    let tampered_challenge = format!("{}:tampered", &challenge[..challenge.len() - 8]);
+    let tampered_err =
+        validator.verify_challenge_and_solution(&tampered_challenge, valid_nonce, now);
+    assert!(tampered_err.is_err());
+
+    // 4. Rejeição de nonce inválido (dificuldade insuficiente)
+    // Nonce forçado que certamente não terá o hash com 8 bits zero se testado
+    let mut invalid_nonce = 0;
+    while validator
+        .verify_challenge_and_solution(&challenge, invalid_nonce, now)
+        .is_ok()
+    {
+        invalid_nonce += 1;
+    }
+    let res = validator.verify_challenge_and_solution(&challenge, invalid_nonce, now);
+    assert_eq!(res, Err("Dificuldade PoW insuficiente"));
+}
+
+/// Cenário 6 (Borda/Mutação): test_quota_governor_token_bucket
+/// Valida cadência de requisições de saída por Token Bucket (evitando secondary rate limits).
+#[test]
+fn test_quota_governor_token_bucket() {
+    use kontur::core::QuotaGovernor;
+
+    let now = 1000;
+    let mut governor = QuotaGovernor::new(2.0, 1.0, now);
+
+    // Consome 2 tokens disponíveis
+    assert!(governor.try_consume(now, 1.0));
+    assert!(governor.try_consume(now, 1.0));
+
+    // Balde esgotado no mesmo instante
+    assert!(!governor.try_consume(now, 1.0));
+
+    // 1 segundo depois -> 1 token recarregado
+    let t_plus_1 = now + 1;
+    assert!(governor.try_consume(t_plus_1, 1.0));
+    assert!(!governor.try_consume(t_plus_1, 1.0));
+
+    // 10 segundos depois -> recarrega até no máximo a capacidade (2.0)
+    let t_plus_10 = now + 10;
+    assert!(governor.try_consume(t_plus_10, 2.0));
+    assert!(!governor.try_consume(t_plus_10, 1.0));
+}
+
+/// Cenário 7 (Borda/Mutação): test_cross_reference_and_sanitization
+/// Valida reescrita soberana de referências cruzadas e remoção de HTML/scripts nocivos.
+#[test]
+fn test_cross_reference_and_sanitization() {
+    use kontur::core::{rewrite_ticket_mentions, sanitize_markdown};
+    use std::collections::HashMap;
+
+    // 1. Reescrita de menções #local_id -> #remote_id
+    let mut mapping = HashMap::new();
+    mapping.insert(12, 19);
+    mapping.insert(15, 33);
+
+    let text = "Corrigido no ticket #12 e discutido em #15; veja também #99.";
+    let rewritten = rewrite_ticket_mentions(text, &mapping);
+    assert_eq!(
+        rewritten,
+        "Corrigido no ticket #19 e discutido em #33; veja também #99."
+    );
+
+    // 2. Sanitização de Markdown
+    let malicious = "Corpo com <script>alert('xss')</script> e <iframe src=\"bad.html\"></iframe> e [link](javascript:void(0))";
+    let clean = sanitize_markdown(malicious);
+    assert!(!clean.contains("<script>"));
+    assert!(!clean.contains("</script>"));
+    assert!(!clean.contains("<iframe"));
+    assert!(!clean.contains("javascript:"));
+}
