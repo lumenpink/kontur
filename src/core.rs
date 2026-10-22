@@ -1,5 +1,8 @@
 //! Domínio central determinístico do Kontur (SyncEngine, QuotaGovernor, PoWValidator).
 
+use crate::crypto::{Sha256, hmac_sha256_hex};
+use std::collections::HashMap;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TicketKind {
     Issue,
@@ -69,12 +72,171 @@ pub struct RemoteIssue {
 }
 
 pub fn simple_hash(data: &str) -> String {
-    let mut h: u64 = 0xcbf29ce484222325;
-    for b in data.bytes() {
-        h ^= b as u64;
-        h = h.wrapping_mul(0x100000001b3);
+    Sha256::digest_hex(data.as_bytes())
+}
+
+/// Sanitização rápida de Markdown e corpos de comentários / issues,
+/// eliminando scripts, iframes e links de esquemas inseguros.
+pub fn sanitize_markdown(content: &str) -> String {
+    let sanitized = content
+        .replace("<script>", "")
+        .replace("</script>", "")
+        .replace("<script ", "")
+        .replace("<iframe>", "")
+        .replace("</iframe>", "")
+        .replace("<iframe ", "")
+        .replace("javascript:", "");
+    sanitized.trim().to_string()
+}
+
+/// Reescreve menções a tickets `#local_id` para a numeração correspondente
+/// na forge de destino `#remote_id`.
+pub fn rewrite_ticket_mentions(text: &str, mapping: &HashMap<u64, u64>) -> String {
+    let mut result = String::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+
+    while let Some(ch) = chars.next() {
+        if ch == '#' {
+            let mut num_str = String::new();
+            while let Some(&next_ch) = chars.peek() {
+                if next_ch.is_ascii_digit() {
+                    num_str.push(next_ch);
+                    chars.next();
+                } else {
+                    break;
+                }
+            }
+
+            if !num_str.is_empty() {
+                if let Ok(id) = num_str.parse::<u64>()
+                    && let Some(target_id) = mapping.get(&id)
+                {
+                    result.push_str(&format!("#{}", target_id));
+                    continue;
+                }
+                result.push('#');
+                result.push_str(&num_str);
+            } else {
+                result.push('#');
+            }
+        } else {
+            result.push(ch);
+        }
     }
-    format!("{:016x}", h)
+
+    result
+}
+
+/// Validador criptográfico de desafios Proof-of-Work (PoW) para submissões anônimas.
+#[derive(Debug, Clone)]
+pub struct PoWValidator {
+    secret: Vec<u8>,
+    difficulty_bits: u32,
+    validity_secs: u64,
+}
+
+impl PoWValidator {
+    pub fn new(secret: &[u8], difficulty_bits: u32, validity_secs: u64) -> Self {
+        Self {
+            secret: secret.to_vec(),
+            difficulty_bits,
+            validity_secs,
+        }
+    }
+
+    pub fn generate_challenge(&self, salt: &str, now_ts: u64) -> String {
+        let payload = format!("{}:{}", now_ts, salt);
+        let sig = hmac_sha256_hex(&self.secret, payload.as_bytes());
+        format!("{}:{}:{}", now_ts, salt, sig)
+    }
+
+    pub fn verify_challenge_and_solution(
+        &self,
+        token: &str,
+        nonce: u64,
+        now_ts: u64,
+    ) -> Result<bool, &'static str> {
+        let parts: Vec<&str> = token.split(':').collect();
+        if parts.len() != 3 {
+            return Err("Token com formato inválido");
+        }
+        let ts: u64 = parts[0].parse().map_err(|_| "Timestamp inválido")?;
+        let salt = parts[1];
+        let sig = parts[2];
+
+        // 1. Janela de expiração
+        if now_ts < ts || now_ts.saturating_sub(ts) > self.validity_secs {
+            return Err("Desafio expirado");
+        }
+
+        // 2. Validação da assinatura HMAC
+        let payload = format!("{}:{}", ts, salt);
+        let expected_sig = hmac_sha256_hex(&self.secret, payload.as_bytes());
+        if sig != expected_sig {
+            return Err("Assinatura HMAC inválida");
+        }
+
+        // 3. Validação do cálculo PoW
+        let input = format!("{}:{}", token, nonce);
+        let digest = Sha256::digest(input.as_bytes());
+        let zero_bits = count_leading_zero_bits(&digest);
+        if zero_bits < self.difficulty_bits {
+            return Err("Dificuldade PoW insuficiente");
+        }
+
+        Ok(true)
+    }
+}
+
+pub fn count_leading_zero_bits(bytes: &[u8]) -> u32 {
+    let mut count = 0;
+    for &b in bytes {
+        if b == 0 {
+            count += 8;
+        } else {
+            count += b.leading_zeros();
+            break;
+        }
+    }
+    count
+}
+
+/// Governador de taxa (Token Bucket) para cadenciar mutações de saída em APIs externas.
+#[derive(Debug, Clone)]
+pub struct QuotaGovernor {
+    pub capacity: f64,
+    pub tokens: f64,
+    pub refill_rate_per_sec: f64,
+    pub last_refill_ts: u64,
+}
+
+impl QuotaGovernor {
+    pub fn new(capacity: f64, refill_rate_per_sec: f64, now_ts: u64) -> Self {
+        Self {
+            capacity,
+            tokens: capacity,
+            refill_rate_per_sec,
+            last_refill_ts: now_ts,
+        }
+    }
+
+    pub fn refill(&mut self, now_ts: u64) {
+        if now_ts > self.last_refill_ts {
+            let elapsed = (now_ts - self.last_refill_ts) as f64;
+            self.tokens = (self.tokens + elapsed * self.refill_rate_per_sec).min(self.capacity);
+            self.last_refill_ts = now_ts;
+        }
+    }
+
+    pub fn try_consume(&mut self, now_ts: u64, cost: f64) -> bool {
+        self.refill(now_ts);
+        if self.tokens >= cost {
+            self.tokens -= cost;
+            true
+        } else {
+            false
+        }
+    }
 }
 
 pub struct SyncEngine<S: crate::store::Store, F: crate::adapters::ForgeClient> {
