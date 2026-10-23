@@ -28,3 +28,10 @@ path = "src/bin/kt.rs"
 [dependencies]
 resenha = { path = "../resenha" }
 urupema = { path = "../urupema" }
+
+[profile.release]
+opt-level = "z"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
