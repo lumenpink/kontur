@@ -18,6 +18,12 @@ cd kontur
 
 # Verificar conformidade
 cccp check
+
+# Compilação otimizada de release
+cargo build --release
+
+# Compilação estática universal (static-pie) contra musl libc
+cargo build --release --target x86_64-unknown-linux-musl
 ```
 
 ## 📄 Licença
