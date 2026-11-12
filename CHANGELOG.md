@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- **deps:** desacoplar crates relativas locais (`resenha`, `urupema`) e expor binário canônico longo `kontur` ao lado de `kt` (closes #5)
 - **ci:** migrar gostver para lilya e padronizar esteira ci (closes #4)
 
 ### Fixed
