@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **ci:** migrar gostver para lilya e padronizar esteira ci (closes #4)
+
 ### Fixed
 - Configuração de `[profile.release]` com LTO e strip, e linking estático `+crt-static` para musl libc (closes #2).
 

@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "slug": "kontur",
+  "title": "Kontur",
+  "site_type": "doc",
+  "tagline": "Controlador de Telemetria e Sincronia de Fronteira",
+  "summary": "Controlador de quarentena de Pull Requests, telemetria de webhooks e sincronia de espelhos.",
+  "abstract": "O Kontur é o controlador autônomo de fronteira do ecossistema, isolando contribuições externas em quarentena no namespace inbox/*, reconciliando eventos de webhooks e sincronizando espelhos.",
+  "tags": ["border", "telemetry", "forgejo", "sync", "rust", "tulipa"],
+  "icon": "📡",
+  "theme": {
+    "bg_color": "#0f172a",
+    "accent_color": "#38bdf8"
+  }
+}

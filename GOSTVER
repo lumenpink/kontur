@@ -1,4 +1,4 @@
 # GOSTVER — Declaração de Conformidade com o Padrão GOST
-GOST_VERSION="1.1.0"
-GOST_PROFILE_URL="profiles/lumen.md"
+GOST_VERSION="3.0.0"
+GOST_PROFILE_URL="https://lilya.2lp.in/2.1.0/profile.md"
 GOST_LANGUAGES="rust"

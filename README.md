@@ -4,18 +4,14 @@ Controlador de Telemetria, Acoplamento e Sincronia de Fronteira
 
 ## 📋 Conformidade GOST
 
-Este projeto adota a norma **[GOST](https://codeberg.org/lumenpink/gost)** (Gosplan Standard for Technical Software).
-- **Versão GOST:** `1.1.0`
+Este projeto adota a norma **[GOST](https://gost.2lp.in)** (Gosplan Standard for Technical Software) e o perfil **[Lilya](https://lilya.2lp.in)**.
+- **Versão GOST:** `3.0.0`
 - **Linguagens declaradas:** `rust`
 - **Licença:** `CC0-1.0`
 
 ## 🚀 Como Iniciar
 
 ```bash
-# Clonar o repositório
-git clone <url-do-repositorio>
-cd kontur
-
 # Verificar conformidade
 cccp check
 
@@ -29,3 +25,8 @@ cargo build --release --target x86_64-unknown-linux-musl
 ## 📄 Licença
 
 Distribuído sob a licença [CC0-1.0](./LICENSE).
+
+---
+
+Orgulhosamente produzido por uma [travesti latina](https://travesti.2lp.in/pt/) 🏳️‍⚧️ :)  
+kontur • por [Lumen Pink](https://lumen.pink) • Brasil 🇧🇷 • [CC0-1.0](LICENSE)

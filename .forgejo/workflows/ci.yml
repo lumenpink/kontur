@@ -1,0 +1,28 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: "Checks, Tests & Quality Gate"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: GOST Compliance Audit
+        run: |
+          if command -v cccp >/dev/null 2>&1; then
+            cccp check --strict
+          fi
+      - name: Format Check
+        run: cargo fmt -- --check
+      - name: Clippy Check
+        run: cargo clippy --all-targets -- -D warnings
+      - name: Run Tests
+        run: cargo test --all-targets
