@@ -287,7 +287,7 @@ fn test_anonymous_quarantine_isolation() {
 fn test_pow_validator_lifecycle() {
     use kontur::core::PoWValidator;
 
-    let secret = b"segredo-soberano-kontur-2026";
+    let secret = b"segredo-autonomo-kontur-2026";
     // 8 bits de dificuldade (1 byte zero no início do SHA-256)
     let validator = PoWValidator::new(secret, 8, 300);
 
@@ -362,7 +362,7 @@ fn test_quota_governor_token_bucket() {
 }
 
 /// Cenário 7 (Borda/Mutação): test_cross_reference_and_sanitization
-/// Valida reescrita soberana de referências cruzadas e remoção de HTML/scripts nocivos.
+/// Valida reescrita canônica de referências cruzadas e remoção de HTML/scripts nocivos.
 #[test]
 fn test_cross_reference_and_sanitization() {
     use kontur::core::{rewrite_ticket_mentions, sanitize_markdown};

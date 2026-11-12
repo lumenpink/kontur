@@ -1,6 +1,6 @@
 [package]
 name = "kontur"
-version = "0.1.0-dev.15+20261024.74884ca"
+version = "0.1.0-dev.16+20261111.ff7b6b6"
 edition = "2024"
 authors = ["Lumen Pink <hi@lumen.pink>"]
 description = "Kontur (kt) — Controlador de Telemetria, Acoplamento e Sincronia de Fronteira"
@@ -25,9 +25,12 @@ path = "src/lib.rs"
 name = "kt"
 path = "src/bin/kt.rs"
 
+[[bin]]
+name = "kontur"
+path = "src/bin/kontur.rs"
+
 [dependencies]
-resenha = { path = "../resenha" }
-urupema = { path = "../urupema" }
+
 
 [profile.release]
 opt-level = "z"
