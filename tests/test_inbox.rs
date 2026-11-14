@@ -73,6 +73,9 @@ fn test_inbox_ref_name_formatting_and_parsing() {
     );
     assert_eq!(parse_inbox_ref("refs/heads/main"), None);
     assert_eq!(parse_inbox_ref("refs/heads/inbox/invalid"), None);
+    assert_eq!(parse_inbox_ref("refs/heads/inbox/"), None);
+    assert_eq!(parse_inbox_ref("refs/heads/inbox/github-notanumber"), None);
+    assert_eq!(format_inbox_ref("GitHub", 99), "refs/heads/inbox/github-99");
 }
 
 #[test]
@@ -110,6 +113,13 @@ fn test_inbox_isolate_list_and_clean_lifecycle() {
     assert_eq!(remaining.len(), 1);
     assert_eq!(remaining[0].0, "codeberg");
     assert_eq!(remaining[0].1, 202);
+
+    // Mutation test: isolar SHA inexistente deve falhar
+    let bad_sha = "1111111111111111111111111111111111111111";
+    assert!(inbox_isolate_ref(&repo_dir, "github", 999, bad_sha).is_err());
+
+    // Mutation test: limpar ref inexistente deve falhar
+    assert!(inbox_clean_ref(&repo_dir, "github", 9999).is_err());
 
     let _ = fs::remove_dir_all(&repo_dir);
 }

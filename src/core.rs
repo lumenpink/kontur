@@ -459,6 +459,16 @@ pub fn inbox_clean_ref<P: AsRef<std::path::Path>>(
     pr_id: u64,
 ) -> Result<(), String> {
     let ref_name = format_inbox_ref(forge, pr_id);
+    let check = std::process::Command::new("git")
+        .args(["show-ref", "--verify", "--quiet", &ref_name])
+        .current_dir(&repo_path)
+        .output()
+        .map_err(|e| format!("Falha ao executar git show-ref: {}", e))?;
+
+    if !check.status.success() {
+        return Err(format!("Ref de quarentena '{}' inexistente", ref_name));
+    }
+
     let output = std::process::Command::new("git")
         .args(["update-ref", "-d", &ref_name])
         .current_dir(repo_path)
