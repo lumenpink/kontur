@@ -91,3 +91,12 @@ Cada linha do arquivo representa uma mutação atômica, iniciada por um verbo c
 3. `test_file_store_resilience_to_truncated_tail`:
    - Simula um arquivo corrompido no final (linha incompleta).
    - Reabre o store e garante que todos os registros íntegros foram carregados com sucesso.
+4. `test_file_store_nested_directory_auto_creation`:
+   - Valida criação transparente de hierarquias de diretórios pais para o ledger.
+
+## 6. Status e Resultados da Validação
+- Status: Aprovado no Quality Gate (Fase 8).
+- `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` limpos com 0 advertências.
+- Suíte `test_file_store` (4/4) e `dd_tdd_scenarios` (7/7) 100% verdes.
+- Zero dependências externas em `Cargo.toml`.
+
