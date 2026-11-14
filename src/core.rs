@@ -408,7 +408,10 @@ pub fn inbox_isolate_ref<P: AsRef<std::path::Path>>(
 
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr);
-        return Err(format!("Erro ao criar ref de quarentena: {}", stderr.trim()));
+        return Err(format!(
+            "Erro ao criar ref de quarentena: {}",
+            stderr.trim()
+        ));
     }
     Ok(())
 }
@@ -438,7 +441,7 @@ pub fn inbox_list_refs<P: AsRef<std::path::Path>>(
     let stdout = String::from_utf8_lossy(&output.stdout);
     let mut list = Vec::new();
     for line in stdout.lines() {
-        let parts: Vec<&str> = line.trim().split_whitespace().collect();
+        let parts: Vec<&str> = line.split_whitespace().collect();
         if parts.len() == 2
             && let Some((forge, pr_id)) = parse_inbox_ref(parts[0])
         {

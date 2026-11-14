@@ -57,10 +57,7 @@ fn setup_temp_git_repo(name: &str) -> (PathBuf, String) {
 
 #[test]
 fn test_inbox_ref_name_formatting_and_parsing() {
-    assert_eq!(
-        format_inbox_ref("github", 42),
-        "refs/heads/inbox/github-42"
-    );
+    assert_eq!(format_inbox_ref("github", 42), "refs/heads/inbox/github-42");
     assert_eq!(
         format_inbox_ref("codeberg", 10),
         "refs/heads/inbox/codeberg-10"
@@ -93,12 +90,16 @@ fn test_inbox_isolate_list_and_clean_lifecycle() {
     // 2. Listar refs em quarentena
     let active = inbox_list_refs(&repo_dir).expect("Falha ao listar refs");
     assert_eq!(active.len(), 2);
-    assert!(active.iter().any(|(forge, id, sha)| forge == "github"
-        && *id == 101
-        && sha == &head_sha));
-    assert!(active.iter().any(|(forge, id, sha)| forge == "codeberg"
-        && *id == 202
-        && sha == &head_sha));
+    assert!(
+        active
+            .iter()
+            .any(|(forge, id, sha)| forge == "github" && *id == 101 && sha == &head_sha)
+    );
+    assert!(
+        active
+            .iter()
+            .any(|(forge, id, sha)| forge == "codeberg" && *id == 202 && sha == &head_sha)
+    );
 
     // 3. Limpar ref do PR #101
     let clean_res = inbox_clean_ref(&repo_dir, "github", 101);

@@ -84,7 +84,9 @@ pub fn run() -> ExitCode {
                         if let (Some(f), Some(p), Some(h)) = (forge, pr, head) {
                             cmd_inbox_isolate(&f, p, &h)
                         } else {
-                            eprintln!("Erro: 'inbox isolate' requer as flags --forge <nome>, --pr <id> e --head <sha>.");
+                            eprintln!(
+                                "Erro: 'inbox isolate' requer as flags --forge <nome>, --pr <id> e --head <sha>."
+                            );
                             ExitCode::from(1)
                         }
                     }
