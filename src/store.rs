@@ -215,7 +215,7 @@ fn encode_hex(s: &str) -> String {
 }
 
 fn decode_hex(hex: &str) -> Option<String> {
-    if hex.len() % 2 != 0 {
+    if !hex.len().is_multiple_of(2) {
         return None;
     }
     let mut bytes = Vec::with_capacity(hex.len() / 2);
@@ -292,10 +292,10 @@ pub struct FileStore {
 impl FileStore {
     pub fn open<P: AsRef<Path>>(path: P) -> Result<Self, String> {
         let path = path.as_ref().to_path_buf();
-        if let Some(parent) = path.parent() {
-            if !parent.as_os_str().is_empty() {
-                fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-            }
+        if let Some(parent) = path.parent()
+            && !parent.as_os_str().is_empty()
+        {
+            fs::create_dir_all(parent).map_err(|e| e.to_string())?;
         }
 
         let mut inner = InMemoryStore::default();
@@ -316,121 +316,102 @@ impl FileStore {
                     continue;
                 }
                 match parts[0] {
-                    "POLLED" => {
-                        if parts.len() == 4 {
-                            let repo = parts[1];
-                            if let (Some(target), Ok(ts)) = (
-                                str_to_target_forge(parts[2]),
-                                parts[3].parse::<u64>(),
-                            ) {
-                                inner.set_last_polled(repo, target, ts)?;
-                            }
+                    "POLLED" if parts.len() == 4 => {
+                        let repo = parts[1];
+                        if let (Some(target), Ok(ts)) =
+                            (str_to_target_forge(parts[2]), parts[3].parse::<u64>())
+                        {
+                            inner.set_last_polled(repo, target, ts)?;
                         }
                     }
-                    "COMMENT" => {
-                        if parts.len() == 6 {
-                            let repo = parts[1];
-                            if let (Ok(remote_id), Ok(ts), Some(body)) = (
-                                parts[2].parse::<u64>(),
-                                parts[4].parse::<u64>(),
-                                decode_hex(parts[5]),
-                            ) {
-                                let hash = parts[3];
-                                inner.record_comment(repo, remote_id, &body, hash, ts)?;
-                            }
+                    "COMMENT" if parts.len() == 6 => {
+                        let repo = parts[1];
+                        if let (Ok(remote_id), Ok(ts), Some(body)) = (
+                            parts[2].parse::<u64>(),
+                            parts[4].parse::<u64>(),
+                            decode_hex(parts[5]),
+                        ) {
+                            let hash = parts[3];
+                            inner.record_comment(repo, remote_id, &body, hash, ts)?;
                         }
                     }
-                    "TICKET" => {
-                        if parts.len() == 12 {
-                            let repo = parts[1];
-                            let local_id = parts[2].parse::<u64>().ok();
-                            let gh_id = parts[3]
-                                .parse::<i64>()
-                                .ok()
-                                .and_then(|id| if id >= 0 { Some(id as u64) } else { None });
-                            let cb_id = parts[4]
-                                .parse::<i64>()
-                                .ok()
-                                .and_then(|id| if id >= 0 { Some(id as u64) } else { None });
-                            let kind = str_to_ticket_kind(parts[5]);
-                            let origin = str_to_ticket_origin(parts[6]);
-                            let triaged = parts[7] == "1";
-                            let is_open = parts[8] == "1";
-                            let state_hash = parts[9].to_string();
-                            let title = decode_hex(parts[10]);
-                            let body = decode_hex(parts[11]);
+                    "TICKET" if parts.len() == 12 => {
+                        let repo = parts[1];
+                        let local_id = parts[2].parse::<u64>().ok();
+                        let gh_id = parts[3]
+                            .parse::<i64>()
+                            .ok()
+                            .and_then(|id| if id >= 0 { Some(id as u64) } else { None });
+                        let cb_id = parts[4]
+                            .parse::<i64>()
+                            .ok()
+                            .and_then(|id| if id >= 0 { Some(id as u64) } else { None });
+                        let kind = str_to_ticket_kind(parts[5]);
+                        let origin = str_to_ticket_origin(parts[6]);
+                        let triaged = parts[7] == "1";
+                        let is_open = parts[8] == "1";
+                        let state_hash = parts[9].to_string();
+                        let title = decode_hex(parts[10]);
+                        let body = decode_hex(parts[11]);
 
-                            if let (
-                                Some(local_id),
-                                Some(kind),
-                                Some(origin),
-                                Some(title),
-                                Some(body),
-                            ) = (local_id, kind, origin, title, body)
-                            {
-                                let ticket = Ticket {
-                                    repo_slug: repo.to_string(),
-                                    local_id,
-                                    gh_id,
-                                    cb_id,
-                                    kind,
-                                    origin,
-                                    triaged,
-                                    title,
-                                    body,
-                                    is_open,
-                                    state_hash,
-                                };
-                                inner.tickets.insert((repo.to_string(), local_id), ticket);
-                                let next = inner
-                                    .next_local_id
-                                    .entry(repo.to_string())
-                                    .or_insert(1);
-                                if local_id >= *next {
-                                    *next = local_id + 1;
-                                }
+                        if let (Some(local_id), Some(kind), Some(origin), Some(title), Some(body)) =
+                            (local_id, kind, origin, title, body)
+                        {
+                            let ticket = Ticket {
+                                repo_slug: repo.to_string(),
+                                local_id,
+                                gh_id,
+                                cb_id,
+                                kind,
+                                origin,
+                                triaged,
+                                title,
+                                body,
+                                is_open,
+                                state_hash,
+                            };
+                            inner.tickets.insert((repo.to_string(), local_id), ticket);
+                            let next = inner.next_local_id.entry(repo.to_string()).or_insert(1);
+                            if local_id >= *next {
+                                *next = local_id + 1;
                             }
                         }
                     }
-                    "TRIAGED" => {
-                        if parts.len() == 4 {
-                            let repo = parts[1];
-                            if let Ok(local_id) = parts[2].parse::<u64>() {
-                                let triaged = parts[3] == "1";
-                                let _ = inner.set_ticket_triaged(repo, local_id, triaged);
-                            }
+                    "TRIAGED" if parts.len() == 4 => {
+                        let repo = parts[1];
+                        if let Ok(local_id) = parts[2].parse::<u64>() {
+                            let triaged = parts[3] == "1";
+                            let _ = inner.set_ticket_triaged(repo, local_id, triaged);
                         }
                     }
-                    "OUTBOX" => {
-                        if parts.len() == 8 {
-                            let id = parts[1].parse::<u64>().ok();
-                            let repo = parts[2];
-                            let target = str_to_target_forge(parts[3]);
-                            let action = parts[4];
-                            let attempts = parts[5].parse::<u32>().ok();
-                            let next_retry = parts[6].parse::<u64>().ok();
-                            let payload = decode_hex(parts[7]);
+                    "OUTBOX" if parts.len() == 8 => {
+                        let id = parts[1].parse::<u64>().ok();
+                        let repo = parts[2];
+                        let target = str_to_target_forge(parts[3]);
+                        let action = parts[4];
+                        let attempts = parts[5].parse::<u32>().ok();
+                        let next_retry = parts[6].parse::<u64>().ok();
+                        let payload = decode_hex(parts[7]);
 
-                            if let (
-                                Some(id),
-                                Some(target),
-                                Some(attempts),
-                                Some(next_retry),
-                                Some(payload),
-                            ) = (id, target, attempts, next_retry, payload)
-                            {
-                                inner.outbox.push(OutboxAction {
-                                    id,
-                                    repo_slug: repo.to_string(),
-                                    target_forge: target,
-                                    action_type: action.to_string(),
-                                    payload_json: payload,
-                                    attempts,
-                                    next_retry_at: next_retry,
-                                });
-                                if id >= inner.next_outbox_id {
-                                    inner.next_outbox_id = id + 1;
-                                }
+                        if let (
+                            Some(id),
+                            Some(target),
+                            Some(attempts),
+                            Some(next_retry),
+                            Some(payload),
+                        ) = (id, target, attempts, next_retry, payload)
+                        {
+                            inner.outbox.push(OutboxAction {
+                                id,
+                                repo_slug: repo.to_string(),
+                                target_forge: target,
+                                action_type: action.to_string(),
+                                payload_json: payload,
+                                attempts,
+                                next_retry_at: next_retry,
+                            });
+                            if id >= inner.next_outbox_id {
+                                inner.next_outbox_id = id + 1;
                             }
                         }
                     }
@@ -568,11 +549,7 @@ impl Store for FileStore {
         params: &TicketMappingParams<'_>,
     ) -> Result<u64, String> {
         let local_id = self.inner.find_or_create_ticket_mapping(params)?;
-        if let Some(t) = self
-            .inner
-            .tickets
-            .get(&(params.repo.to_string(), local_id))
-        {
+        if let Some(t) = self.inner.tickets.get(&(params.repo.to_string(), local_id)) {
             let gh_str = t.gh_id.map(|v| v as i64).unwrap_or(-1);
             let cb_str = t.cb_id.map(|v| v as i64).unwrap_or(-1);
             self.append_line(&format!(

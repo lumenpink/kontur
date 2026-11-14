@@ -9,7 +9,11 @@ use std::path::PathBuf;
 
 fn temp_db_path(name: &str) -> PathBuf {
     let mut p = std::env::temp_dir();
-    p.push(format!("kontur_test_{}_{}.ledger", name, std::process::id()));
+    p.push(format!(
+        "kontur_test_{}_{}.ledger",
+        name,
+        std::process::id()
+    ));
     if p.exists() {
         let _ = fs::remove_file(&p);
     }
@@ -53,7 +57,12 @@ fn test_file_store_lifecycle_and_recovery() {
 
         // Outbox queue
         store
-            .enqueue_outbox(repo, TargetForge::GitHub, "add_comment", "{\"body\":\"test\"}")
+            .enqueue_outbox(
+                repo,
+                TargetForge::GitHub,
+                "add_comment",
+                "{\"body\":\"test\"}",
+            )
             .expect("enqueue_outbox");
     }
 
@@ -89,7 +98,9 @@ fn test_file_store_lifecycle_and_recovery() {
         assert_eq!(outbox[0].action_type, "add_comment");
 
         // Marcar ticket como triaged e verificar persistência
-        store.set_ticket_triaged(repo, 1, true).expect("set_ticket_triaged");
+        store
+            .set_ticket_triaged(repo, 1, true)
+            .expect("set_ticket_triaged");
     }
 
     // 3. Reabrir e verificar se a mutação de triagem persistiu
@@ -157,18 +168,24 @@ fn test_file_store_resilience_to_truncated_tail() {
 
     {
         let mut store = FileStore::open(&db_path).unwrap();
-        store.set_last_polled(repo, TargetForge::Local, 5000).unwrap();
+        store
+            .set_last_polled(repo, TargetForge::Local, 5000)
+            .unwrap();
     }
 
     // Injetar lixo / linha truncada no final do arquivo
     {
         let mut f = OpenOptions::new().append(true).open(&db_path).unwrap();
-        f.write_all(b"\nPOLLED mayak INCOMPLETE_DATA_TRUNCAT").unwrap();
+        f.write_all(b"\nPOLLED mayak INCOMPLETE_DATA_TRUNCAT")
+            .unwrap();
     }
 
     // Reabertura não deve entrar em pânico e deve preservar o registro íntegro
     let store = FileStore::open(&db_path).expect("Deveria recuperar com resiliência");
-    assert_eq!(store.get_last_polled(repo, TargetForge::Local).unwrap(), 5000);
+    assert_eq!(
+        store.get_last_polled(repo, TargetForge::Local).unwrap(),
+        5000
+    );
 
     let _ = fs::remove_file(&db_path);
 }
