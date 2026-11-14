@@ -66,3 +66,9 @@ flowchart TD
 3. `test_inbox_list_and_clean_lifecycle`:
    - Lista branches de quarentena ativas.
    - Executa `clean` e valida a remoção atômica da ref.
+
+## 5. Status e Resultados da Validação
+- Status: Aprovado no Quality Gate (Fase 8).
+- `cargo fmt --check` e `cargo clippy --all-targets -- -D warnings` limpos com zero advertências.
+- Subcomandos `kt inbox list`, `kt inbox isolate` e `kt inbox clean` integrados ao CLI.
+- Suíte `test_inbox`, `test_adapters`, `test_file_store` e `dd_tdd_scenarios` 100% verdes.
