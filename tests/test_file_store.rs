@@ -189,3 +189,30 @@ fn test_file_store_resilience_to_truncated_tail() {
 
     let _ = fs::remove_file(&db_path);
 }
+
+#[test]
+fn test_file_store_nested_directory_auto_creation() {
+    let mut db_path = std::env::temp_dir();
+    db_path.push(format!("kontur_nested_{}", std::process::id()));
+    db_path.push("subdir");
+    db_path.push("ledger.kontur");
+
+    // Parent dir does not exist yet
+    if db_path.parent().unwrap().exists() {
+        let _ = fs::remove_dir_all(db_path.parent().unwrap());
+    }
+
+    let mut store = FileStore::open(&db_path).expect("Deveria criar subdiretórios automaticamente");
+    store
+        .set_last_polled("nested_repo", TargetForge::GitHub, 9999)
+        .unwrap();
+
+    assert_eq!(
+        store
+            .get_last_polled("nested_repo", TargetForge::GitHub)
+            .unwrap(),
+        9999
+    );
+
+    let _ = fs::remove_dir_all(db_path.parent().unwrap().parent().unwrap());
+}
