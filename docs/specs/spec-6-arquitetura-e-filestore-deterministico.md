@@ -95,7 +95,7 @@ Cada linha do arquivo representa uma mutação atômica, iniciada por um verbo c
    - Valida criação transparente de hierarquias de diretórios pais para o ledger.
 
 ## 6. Status e Resultados da Validação
-- Status: Aprovado no Quality Gate (Fase 8).
+- Status: Concluído e Fechado (Fase 9).
 - `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` limpos com 0 advertências.
 - Suíte `test_file_store` (4/4) e `dd_tdd_scenarios` (7/7) 100% verdes.
 - Zero dependências externas em `Cargo.toml`.
