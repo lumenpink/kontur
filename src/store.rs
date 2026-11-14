@@ -47,6 +47,8 @@ pub trait Store {
         payload: &str,
     ) -> Result<(), String>;
     fn get_outbox_queue(&self, repo: &str) -> Result<Vec<OutboxAction>, String>;
+    fn get_pending_outbox(&self) -> Result<Vec<OutboxAction>, String>;
+    fn complete_outbox(&mut self, id: u64) -> Result<(), String>;
     fn get_tickets(&self, repo: &str) -> Result<Vec<Ticket>, String>;
 }
 
@@ -198,6 +200,15 @@ impl Store for InMemoryStore {
             .filter(|a| a.repo_slug == repo)
             .cloned()
             .collect())
+    }
+
+    fn get_pending_outbox(&self) -> Result<Vec<OutboxAction>, String> {
+        Ok(self.outbox.clone())
+    }
+
+    fn complete_outbox(&mut self, id: u64) -> Result<(), String> {
+        self.outbox.retain(|a| a.id != id);
+        Ok(())
     }
 
     fn get_tickets(&self, repo: &str) -> Result<Vec<Ticket>, String> {
@@ -415,6 +426,13 @@ impl FileStore {
                             }
                         }
                     }
+                    "OUTBOX_DONE" => {
+                        if let Some(id_str) = parts.get(1) {
+                            if let Ok(id) = id_str.parse::<u64>() {
+                                inner.outbox.retain(|a| a.id != id);
+                            }
+                        }
+                    }
                     _ => {} // Ignore unknown or malformed lines gracefully
                 }
             }
@@ -610,6 +628,15 @@ impl Store for FileStore {
 
     fn get_outbox_queue(&self, repo: &str) -> Result<Vec<OutboxAction>, String> {
         self.inner.get_outbox_queue(repo)
+    }
+
+    fn get_pending_outbox(&self) -> Result<Vec<OutboxAction>, String> {
+        self.inner.get_pending_outbox()
+    }
+
+    fn complete_outbox(&mut self, id: u64) -> Result<(), String> {
+        self.inner.complete_outbox(id)?;
+        self.append_line(&format!("OUTBOX_DONE {}", id))
     }
 
     fn get_tickets(&self, repo: &str) -> Result<Vec<Ticket>, String> {

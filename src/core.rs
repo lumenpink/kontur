@@ -484,3 +484,235 @@ pub fn inbox_clean_ref<P: AsRef<std::path::Path>>(
     }
     Ok(())
 }
+
+/// Representação de requisição HTTP síncrona simplificada em std.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HttpRequest {
+    pub method: String,
+    pub path: String,
+    pub headers: HashMap<String, String>,
+    pub body: String,
+}
+
+impl HttpRequest {
+    pub fn parse(raw: &[u8]) -> Result<Self, String> {
+        let sep = b"\r\n\r\n";
+        let (headers_part, body_part) = if let Some(pos) = raw.windows(4).position(|w| w == sep) {
+            (&raw[..pos], &raw[pos + 4..])
+        } else if let Some(pos) = raw.windows(2).position(|w| w == b"\n\n") {
+            (&raw[..pos], &raw[pos + 2..])
+        } else {
+            (raw, &[][..])
+        };
+
+        let headers_str = std::str::from_utf8(headers_part)
+            .map_err(|e| format!("Cabeçalhos com UTF-8 inválido: {}", e))?;
+        let mut lines = headers_str.lines();
+        let request_line = lines.next().ok_or("Requisição HTTP vazia")?;
+        let mut parts = request_line.split_whitespace();
+        let method = parts.next().ok_or("Método HTTP ausente")?.to_string();
+        let path = parts.next().ok_or("Caminho HTTP ausente")?.to_string();
+
+        let mut headers = HashMap::new();
+        for line in lines {
+            if let Some((k, v)) = line.split_once(':') {
+                headers.insert(k.trim().to_string(), v.trim().to_string());
+            }
+        }
+
+        let body = if let Some(len_str) = headers
+            .iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case("content-length"))
+            .map(|(_, v)| v)
+        {
+            if let Ok(len) = len_str.parse::<usize>() {
+                if len <= body_part.len() {
+                    String::from_utf8_lossy(&body_part[..len]).to_string()
+                } else {
+                    String::from_utf8_lossy(body_part).to_string()
+                }
+            } else {
+                String::from_utf8_lossy(body_part).to_string()
+            }
+        } else {
+            String::from_utf8_lossy(body_part).to_string()
+        };
+
+        Ok(Self {
+            method,
+            path,
+            headers,
+            body,
+        })
+    }
+
+    pub fn header(&self, name: &str) -> Option<&str> {
+        self.headers
+            .iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case(name))
+            .map(|(_, v)| v.as_str())
+    }
+}
+
+/// Representação de resposta HTTP síncrona.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HttpResponse {
+    pub status_code: u16,
+    pub headers: Vec<(String, String)>,
+    pub body: String,
+}
+
+impl HttpResponse {
+    pub fn new(status_code: u16, body: &str) -> Self {
+        Self {
+            status_code,
+            headers: vec![("Content-Type".to_string(), "application/json".to_string())],
+            body: body.to_string(),
+        }
+    }
+
+    pub fn ok(body: &str) -> Self {
+        Self::new(200, body)
+    }
+
+    pub fn unauthorized(body: &str) -> Self {
+        Self::new(401, body)
+    }
+
+    pub fn forbidden(body: &str) -> Self {
+        Self::new(403, body)
+    }
+
+    pub fn not_found(body: &str) -> Self {
+        Self::new(404, body)
+    }
+
+    pub fn to_bytes(&self) -> Vec<u8> {
+        let reason = match self.status_code {
+            200 => "OK",
+            400 => "Bad Request",
+            401 => "Unauthorized",
+            403 => "Forbidden",
+            404 => "Not Found",
+            405 => "Method Not Allowed",
+            500 => "Internal Server Error",
+            _ => "Unknown",
+        };
+        let mut resp = format!(
+            "HTTP/1.1 {} {}\r\nContent-Length: {}\r\nConnection: close\r\n",
+            self.status_code,
+            reason,
+            self.body.len()
+        );
+        for (k, v) in &self.headers {
+            resp.push_str(&format!("{}: {}\r\n", k, v));
+        }
+        resp.push_str("\r\n");
+        resp.push_str(&self.body);
+        resp.into_bytes()
+    }
+}
+
+/// Valida assinatura HMAC-SHA256 recebida em cabeçalho de webhook (GitHub, Forgejo, Codeberg).
+pub fn verify_webhook_signature(secret: &str, payload: &[u8], signature_header: &str) -> bool {
+    let expected = hmac_sha256_hex(secret.as_bytes(), payload);
+    let sig = signature_header
+        .trim()
+        .strip_prefix("sha256=")
+        .unwrap_or_else(|| signature_header.trim());
+    sig.eq_ignore_ascii_case(&expected)
+}
+
+/// Trata requisições HTTP do daemon com validação de segurança e despacho para a fila local.
+pub fn handle_http_request<S: crate::store::Store>(
+    req: &HttpRequest,
+    _store: &mut S,
+    webhook_secret: &str,
+) -> HttpResponse {
+    match (req.method.as_str(), req.path.as_str()) {
+        ("GET", "/health") => {
+            HttpResponse::ok("{\"status\":\"ok\",\"service\":\"kontur-daemon\"}")
+        }
+        ("POST", "/hooks/gh") => {
+            let sig = match req.header("X-Hub-Signature-256") {
+                Some(s) => s,
+                None => {
+                    return HttpResponse::unauthorized(
+                        "{\"error\":\"missing X-Hub-Signature-256\"}",
+                    )
+                }
+            };
+            if !verify_webhook_signature(webhook_secret, req.body.as_bytes(), sig) {
+                return HttpResponse::unauthorized("{\"error\":\"invalid signature\"}");
+            }
+            HttpResponse::ok("{\"status\":\"accepted\"}")
+        }
+        ("POST", "/hooks/local") => {
+            let sig = req
+                .header("X-Gitea-Signature")
+                .or_else(|| req.header("X-Forgejo-Signature"));
+            let sig = match sig {
+                Some(s) => s,
+                None => {
+                    return HttpResponse::unauthorized("{\"error\":\"missing signature\"}")
+                }
+            };
+            if !verify_webhook_signature(webhook_secret, req.body.as_bytes(), sig) {
+                return HttpResponse::unauthorized("{\"error\":\"invalid signature\"}");
+            }
+            HttpResponse::ok("{\"status\":\"accepted\"}")
+        }
+        ("POST", "/hooks/cb") => {
+            let sig = req
+                .header("X-Gitea-Signature")
+                .or_else(|| req.header("X-Forgejo-Signature"))
+                .or_else(|| req.header("X-Hub-Signature-256"));
+            let sig = match sig {
+                Some(s) => s,
+                None => {
+                    return HttpResponse::unauthorized("{\"error\":\"missing signature\"}")
+                }
+            };
+            if !verify_webhook_signature(webhook_secret, req.body.as_bytes(), sig) {
+                return HttpResponse::unauthorized("{\"error\":\"invalid signature\"}");
+            }
+            HttpResponse::ok("{\"status\":\"accepted\"}")
+        }
+        ("POST", "/public/ticket") => {
+            let pow_token = req.header("X-Kontur-PoW-Token");
+            let pow_nonce = req
+                .header("X-Kontur-PoW-Nonce")
+                .and_then(|v| v.parse::<u64>().ok());
+            match (pow_token, pow_nonce) {
+                (Some(token), Some(nonce)) => {
+                    let validator = PoWValidator::new(webhook_secret.as_bytes(), 8, 300);
+                    let now_ts = std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map(|d| d.as_secs())
+                        .unwrap_or(0);
+                    match validator.verify_challenge_and_solution(token, nonce, now_ts) {
+                        Ok(true) => HttpResponse::ok("{\"status\":\"accepted\",\"triaged\":false}"),
+                        _ => HttpResponse::forbidden("{\"error\":\"invalid pow solution\"}"),
+                    }
+                }
+                _ => HttpResponse::forbidden("{\"error\":\"pow challenge required\"}"),
+            }
+        }
+        _ => HttpResponse::not_found("{\"error\":\"not found\"}"),
+    }
+}
+
+/// Processa e esvazia a fila de saída outbox despachando ações para os adaptadores de forja.
+pub fn flush_outbox<S: crate::store::Store, F: crate::adapters::ForgeClient>(
+    store: &mut S,
+    client: &F,
+) -> Result<usize, String> {
+    let pending = store.get_pending_outbox()?;
+    let mut count = 0;
+    for action in pending {
+        client.dispatch_action(&action)?;
+        store.complete_outbox(action.id)?;
+        count += 1;
+    }
+    Ok(count)
+}

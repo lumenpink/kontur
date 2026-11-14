@@ -4,4 +4,4 @@ version = 4
 
 [[package]]
 name = "kontur"
-version = "0.1.0-dev.15+20261024.74884ca"
+version = "0.1.0-dev.40+20261114.8b95ddf"

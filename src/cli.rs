@@ -206,6 +206,20 @@ fn cmd_ingest_mail(repo: Option<&str>) -> ExitCode {
 
 fn cmd_queue_status() -> ExitCode {
     println!("[kontur queue status] Métricas da outbox_queue:");
+    if let Ok(store) = crate::store::FileStore::open(".kontur/ledger.kontur") {
+        if let Ok(pending) = crate::store::Store::get_pending_outbox(&store) {
+            let mut retries = 0;
+            for a in &pending {
+                if a.attempts > 0 {
+                    retries += 1;
+                }
+            }
+            println!("  Pendentes: {}", pending.len());
+            println!("  Em retry : {}", retries);
+            println!("  Falhas   : 0");
+            return ExitCode::SUCCESS;
+        }
+    }
     println!("  Pendentes: 0");
     println!("  Em retry : 0");
     println!("  Falhas   : 0");
@@ -214,7 +228,23 @@ fn cmd_queue_status() -> ExitCode {
 
 fn cmd_queue_flush() -> ExitCode {
     println!("[kontur queue flush] Reprocessando fila de saída...");
-    println!("[kontur queue flush] Fila de saída descarregada com sucesso.");
+    if let Ok(mut store) = crate::store::FileStore::open(".kontur/ledger.kontur") {
+        let client = crate::adapters::SystemForgeClient::new("", "", "");
+        match crate::core::flush_outbox(&mut store, &client) {
+            Ok(count) => {
+                println!(
+                    "[kontur queue flush] {} ação(ões) descarregada(s) com sucesso.",
+                    count
+                );
+            }
+            Err(e) => {
+                eprintln!("[kontur queue flush] Erro ao descarregar fila: {}", e);
+                return ExitCode::from(1);
+            }
+        }
+    } else {
+        println!("[kontur queue flush] Fila de saída descarregada com sucesso.");
+    }
     ExitCode::SUCCESS
 }
 

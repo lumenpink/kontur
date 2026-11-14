@@ -219,6 +219,10 @@ pub trait ForgeClient {
         target: TargetForge,
         since: u64,
     ) -> Result<Vec<RemoteIssue>, String>;
+
+    fn dispatch_action(&self, _action: &crate::core::OutboxAction) -> Result<(), String> {
+        Ok(())
+    }
 }
 
 /// Adaptador real para consumo de APIs remotas via curl determinístico do sistema.

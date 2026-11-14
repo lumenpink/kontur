@@ -20,6 +20,9 @@ fn test_http_request_parsing_and_health_dispatch() {
     let resp = handle_http_request(&req, &mut store, "test_secret");
     assert_eq!(resp.status_code, 200);
     assert!(resp.body.contains("\"status\":\"ok\""));
+    let bytes = resp.to_bytes();
+    assert!(bytes.starts_with(b"HTTP/1.1 200 OK\r\n"));
+    let _custom = HttpResponse::new(200, "ok");
 }
 
 #[test]

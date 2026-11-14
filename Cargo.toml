@@ -1,6 +1,6 @@
 [package]
 name = "kontur"
-version = "0.1.0-dev.40+20261114.8b95ddf"
+version = "0.1.0-dev.41+20261114.1eed166"
 edition = "2024"
 authors = ["Lumen Pink <hi@lumen.pink>"]
 description = "Kontur (kt) — Controlador de Telemetria, Acoplamento e Sincronia de Fronteira"
