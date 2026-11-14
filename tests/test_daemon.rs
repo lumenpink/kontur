@@ -96,4 +96,97 @@ fn test_outbox_queue_flush_lifecycle() {
     // Executar flush determinístico
     let flushed = flush_outbox(&mut store, &client).expect("flush failed");
     assert_eq!(flushed, 1);
+    assert_eq!(store.get_outbox_queue(repo).unwrap().len(), 0);
+}
+
+#[test]
+fn test_mutation_http_parsing_edge_cases() {
+    assert!(HttpRequest::parse(b"").is_err());
+    assert!(HttpRequest::parse(b"INVALID").is_err());
+
+    // Suporte a delimitador \n\n
+    let req = HttpRequest::parse(b"GET /health HTTP/1.0\nHost: localhost\n\n").unwrap();
+    assert_eq!(req.method, "GET");
+    assert_eq!(req.path, "/health");
+    assert_eq!(req.header("host"), Some("localhost"));
+    assert_eq!(req.header("HOST"), Some("localhost"));
+    assert_eq!(req.header("non-existent"), None);
+
+    // Rota desconhecida -> 404
+    let mut store = InMemoryStore::default();
+    let not_found_req = HttpRequest::parse(b"GET /desconhecido HTTP/1.1\r\n\r\n").unwrap();
+    let resp = handle_http_request(&not_found_req, &mut store, "secret");
+    assert_eq!(resp.status_code, 404);
+}
+
+#[test]
+fn test_mutation_webhook_local_and_cb_dispatch() {
+    let secret = "mirror_secret";
+    let payload = "{\"ref\":\"refs/heads/main\"}";
+    let mut store = InMemoryStore::default();
+    let sig = hmac_sha256_hex(secret.as_bytes(), payload.as_bytes());
+
+    // 1. /hooks/local com X-Forgejo-Signature
+    let raw_local = format!(
+        "POST /hooks/local HTTP/1.1\r\nX-Forgejo-Signature: {}\r\nContent-Length: {}\r\n\r\n{}",
+        sig,
+        payload.len(),
+        payload
+    );
+    let req_local = HttpRequest::parse(raw_local.as_bytes()).unwrap();
+    let resp_local = handle_http_request(&req_local, &mut store, secret);
+    assert_eq!(resp_local.status_code, 200);
+
+    // 2. /hooks/cb com X-Gitea-Signature
+    let raw_cb = format!(
+        "POST /hooks/cb HTTP/1.1\r\nX-Gitea-Signature: {}\r\nContent-Length: {}\r\n\r\n{}",
+        sig,
+        payload.len(),
+        payload
+    );
+    let req_cb = HttpRequest::parse(raw_cb.as_bytes()).unwrap();
+    let resp_cb = handle_http_request(&req_cb, &mut store, secret);
+    assert_eq!(resp_cb.status_code, 200);
+
+    // 3. /public/ticket sem PoW -> 403
+    let raw_pow_missing = b"POST /public/ticket HTTP/1.1\r\n\r\n{}";
+    let req_pow = HttpRequest::parse(raw_pow_missing).unwrap();
+    let resp_pow = handle_http_request(&req_pow, &mut store, secret);
+    assert_eq!(resp_pow.status_code, 403);
+}
+
+#[test]
+fn test_mutation_file_store_outbox_flush_persistence() {
+    let tmp_dir = std::env::temp_dir().join(format!("kt_test_outbox_{}", std::process::id()));
+    let db_path = tmp_dir.join("ledger.kontur");
+    let repo = "telemetry";
+    let client = MockForgeClient::default();
+
+    {
+        let mut store = kontur::store::FileStore::open(&db_path).expect("Falha ao criar FileStore");
+        store
+            .enqueue_outbox(
+                repo,
+                kontur::core::TargetForge::Local,
+                "mirror_sync",
+                "{\"status\":\"queued\"}",
+            )
+            .unwrap();
+
+        assert_eq!(store.get_outbox_queue(repo).unwrap().len(), 1);
+
+        let count = flush_outbox(&mut store, &client).expect("flush failed");
+        assert_eq!(count, 1);
+        assert_eq!(store.get_outbox_queue(repo).unwrap().len(), 0);
+    }
+
+    // Reabrir FileStore a partir do disco e validar que ação foi consumida (OUTBOX_DONE persistido)
+    {
+        let mut store =
+            kontur::store::FileStore::open(&db_path).expect("Falha ao reabrir FileStore");
+        assert_eq!(store.get_outbox_queue(repo).unwrap().len(), 0);
+        store.compact().expect("compact failed");
+    }
+
+    let _ = std::fs::remove_dir_all(&tmp_dir);
 }
