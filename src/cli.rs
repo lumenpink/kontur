@@ -21,6 +21,8 @@ SUBCOMANDOS:
     ingest-mail --repo <slug>   Lê Markdown sanitizado via STDIN e abre ticket em triagem
     queue status                Exibe métricas da outbox_queue, rate-limits e falhas pendentes
     queue flush                 Força o reprocessamento imediato da fila de saída
+    inbox list                  Lista PRs retidos na alfândega (refs/heads/inbox/*)
+    inbox isolate               Isola PR externo em quarentena (--forge <f> --pr <id> --head <sha>)
     inbox clean                 Remove branches locais inbox/* de PRs já encerrados
     help, --help, -h            Exibe esta mensagem de ajuda
     version, --version, -V      Exibe a versão do Kontur
@@ -71,10 +73,32 @@ pub fn run() -> ExitCode {
             }
         }
         "inbox" => {
-            if args.len() >= 3 && args[2] == "clean" {
-                cmd_inbox_clean()
+            if args.len() >= 3 {
+                match args[2].as_str() {
+                    "list" => cmd_inbox_list(),
+                    "isolate" => {
+                        let forge = parse_flag_value(&args[3..], "--forge");
+                        let pr = parse_flag_value(&args[3..], "--pr")
+                            .and_then(|v| v.parse::<u64>().ok());
+                        let head = parse_flag_value(&args[3..], "--head");
+                        if let (Some(f), Some(p), Some(h)) = (forge, pr, head) {
+                            cmd_inbox_isolate(&f, p, &h)
+                        } else {
+                            eprintln!("Erro: 'inbox isolate' requer as flags --forge <nome>, --pr <id> e --head <sha>.");
+                            ExitCode::from(1)
+                        }
+                    }
+                    "clean" => cmd_inbox_clean(),
+                    other => {
+                        eprintln!(
+                            "Erro: Subcomando desconhecido 'inbox {}'. Use 'list', 'isolate' ou 'clean'.",
+                            other
+                        );
+                        ExitCode::from(1)
+                    }
+                }
             } else {
-                eprintln!("Erro: Subcomando inválido para 'inbox'. Esperado: 'inbox clean'.");
+                eprintln!("Erro: Subcomando de 'inbox' não especificado (list | isolate | clean).");
                 ExitCode::from(1)
             }
         }
@@ -192,8 +216,69 @@ fn cmd_queue_flush() -> ExitCode {
     ExitCode::SUCCESS
 }
 
+fn cmd_inbox_list() -> ExitCode {
+    match crate::core::inbox_list_refs(".") {
+        Ok(list) => {
+            if list.is_empty() {
+                println!(
+                    "[kontur inbox list] Nenhuma branch de quarentena ativa em refs/heads/inbox/*."
+                );
+            } else {
+                println!("[kontur inbox list] Branches de quarentena ativas:");
+                for (forge, pr_id, sha) in list {
+                    println!("  • {} #{} -> {}", forge, pr_id, sha);
+                }
+            }
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            eprintln!("[kontur inbox list] Erro: {}", e);
+            ExitCode::from(1)
+        }
+    }
+}
+
+fn cmd_inbox_isolate(forge: &str, pr_id: u64, head_sha: &str) -> ExitCode {
+    match crate::core::inbox_isolate_ref(".", forge, pr_id, head_sha) {
+        Ok(()) => {
+            println!(
+                "[kontur inbox isolate] PR {} #{} retido com sucesso em quarentena (ref: refs/heads/inbox/{}-{}).",
+                forge,
+                pr_id,
+                forge.to_lowercase(),
+                pr_id
+            );
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            eprintln!("[kontur inbox isolate] Erro ao isolar PR: {}", e);
+            ExitCode::from(1)
+        }
+    }
+}
+
 fn cmd_inbox_clean() -> ExitCode {
-    println!("[kontur inbox clean] Verificando branches órfãs em refs/heads/inbox/*...");
-    println!("[kontur inbox clean] Nenhuma branch residual encontrada. Limpeza concluída.");
-    ExitCode::SUCCESS
+    match crate::core::inbox_list_refs(".") {
+        Ok(list) => {
+            if list.is_empty() {
+                println!(
+                    "[kontur inbox clean] Nenhuma branch residual encontrada. Limpeza concluída."
+                );
+            } else {
+                let count = list.len();
+                for (forge, pr_id, _) in list {
+                    let _ = crate::core::inbox_clean_ref(".", &forge, pr_id);
+                }
+                println!(
+                    "[kontur inbox clean] {} branch(es) de quarentena removidas.",
+                    count
+                );
+            }
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            eprintln!("[kontur inbox clean] Erro: {}", e);
+            ExitCode::from(1)
+        }
+    }
 }

@@ -376,3 +376,98 @@ impl<S: crate::store::Store, F: crate::adapters::ForgeClient> SyncEngine<S, F> {
         Ok(count)
     }
 }
+
+/// Formata a referência canônica de quarentena: refs/heads/inbox/<forge>-<pr_id>
+pub fn format_inbox_ref(forge: &str, pr_id: u64) -> String {
+    format!("refs/heads/inbox/{}-{}", forge.to_lowercase(), pr_id)
+}
+
+/// Extrai a forja e o identificador do PR de uma referência de quarentena.
+pub fn parse_inbox_ref(ref_name: &str) -> Option<(String, u64)> {
+    let prefix = "refs/heads/inbox/";
+    let sub = ref_name.strip_prefix(prefix)?;
+    let dash_idx = sub.rfind('-')?;
+    let forge = sub[..dash_idx].to_string();
+    let pr_id: u64 = sub[dash_idx + 1..].parse().ok()?;
+    Some((forge, pr_id))
+}
+
+/// Isola um PR externo criando a ref de quarentena sem modificar a working tree.
+pub fn inbox_isolate_ref<P: AsRef<std::path::Path>>(
+    repo_path: P,
+    forge: &str,
+    pr_id: u64,
+    commit_sha: &str,
+) -> Result<(), String> {
+    let ref_name = format_inbox_ref(forge, pr_id);
+    let output = std::process::Command::new("git")
+        .args(["update-ref", &ref_name, commit_sha])
+        .current_dir(repo_path)
+        .output()
+        .map_err(|e| format!("Falha ao executar git update-ref: {}", e))?;
+
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        return Err(format!("Erro ao criar ref de quarentena: {}", stderr.trim()));
+    }
+    Ok(())
+}
+
+/// Lista todas as branches de quarentena ativas em refs/heads/inbox/*.
+pub fn inbox_list_refs<P: AsRef<std::path::Path>>(
+    repo_path: P,
+) -> Result<Vec<(String, u64, String)>, String> {
+    let output = std::process::Command::new("git")
+        .args([
+            "for-each-ref",
+            "--format=%(refname) %(objectname)",
+            "refs/heads/inbox/*",
+        ])
+        .current_dir(repo_path)
+        .output()
+        .map_err(|e| format!("Falha ao executar git for-each-ref: {}", e))?;
+
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        return Err(format!(
+            "Erro ao listar refs de quarentena: {}",
+            stderr.trim()
+        ));
+    }
+
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let mut list = Vec::new();
+    for line in stdout.lines() {
+        let parts: Vec<&str> = line.trim().split_whitespace().collect();
+        if parts.len() == 2
+            && let Some((forge, pr_id)) = parse_inbox_ref(parts[0])
+        {
+            list.push((forge, pr_id, parts[1].to_string()));
+        }
+    }
+    list.sort_by(|a, b| (a.0.cmp(&b.0)).then_with(|| a.1.cmp(&b.1)));
+    Ok(list)
+}
+
+/// Remove com segurança uma branch de quarentena após encerramento ou fusão do PR.
+pub fn inbox_clean_ref<P: AsRef<std::path::Path>>(
+    repo_path: P,
+    forge: &str,
+    pr_id: u64,
+) -> Result<(), String> {
+    let ref_name = format_inbox_ref(forge, pr_id);
+    let output = std::process::Command::new("git")
+        .args(["update-ref", "-d", &ref_name])
+        .current_dir(repo_path)
+        .output()
+        .map_err(|e| format!("Falha ao executar git update-ref -d: {}", e))?;
+
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        return Err(format!(
+            "Erro ao remover ref de quarentena: {}",
+            stderr.trim()
+        ));
+    }
+    Ok(())
+}
