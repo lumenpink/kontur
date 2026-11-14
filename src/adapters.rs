@@ -85,10 +85,10 @@ fn unescape_json_str(s: &str) -> String {
                                 hex.push(h);
                             }
                         }
-                        if let Ok(code) = u32::from_str_radix(&hex, 16) {
-                            if let Some(ch) = char::from_u32(code) {
-                                res.push(ch);
-                            }
+                        if let Ok(code) = u32::from_str_radix(&hex, 16)
+                            && let Some(ch) = char::from_u32(code)
+                        {
+                            res.push(ch);
                         }
                     }
                     other => res.push(other),
@@ -184,8 +184,8 @@ pub fn parse_forge_issues_json(json: &str) -> Result<Vec<RemoteIssue>, String> {
                         .unwrap_or(0);
                     let title = extract_json_field_str(obj, "title").unwrap_or_default();
                     let body = extract_json_field_str(obj, "body").unwrap_or_default();
-                    let state = extract_json_field_str(obj, "state")
-                        .unwrap_or_else(|| "open".to_string());
+                    let state =
+                        extract_json_field_str(obj, "state").unwrap_or_else(|| "open".to_string());
                     let is_open = state.to_lowercase() == "open";
                     let updated_str = extract_json_field_str(obj, "updated_at")
                         .or_else(|| extract_json_field_str(obj, "created_at"))
