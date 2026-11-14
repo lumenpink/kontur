@@ -75,3 +75,32 @@ fn test_system_forge_client_construction() {
     assert_eq!(client.primary_domain, "gambi.2lp.in");
     assert_eq!(client.primary_owner, "lumen");
 }
+
+#[test]
+fn test_mutation_iso8601_leap_year_and_boundaries() {
+    // 2024 é bissexto -> 29 de fevereiro é válido
+    assert!(parse_iso8601_to_unix("2024-02-29T12:00:00Z").is_some());
+
+    // 2026 não é bissexto -> dia 31 em mês de 30 dias ou dia 29 em fevereiro inválido
+    assert_eq!(parse_iso8601_to_unix("2026-13-01T00:00:00Z"), None);
+    assert_eq!(parse_iso8601_to_unix("2026-00-10T00:00:00Z"), None);
+    assert_eq!(parse_iso8601_to_unix("2026-01-00T00:00:00Z"), None);
+    assert_eq!(parse_iso8601_to_unix("2026-01-32T00:00:00Z"), None);
+    assert_eq!(parse_iso8601_to_unix("2026-01-01T24:00:00Z"), None);
+}
+
+#[test]
+fn test_mutation_json_parser_unicode_and_empty() {
+    // Rejeição de string que não seja array
+    assert!(parse_forge_issues_json("{\"error\": \"not found\"}").is_err());
+
+    // Array vazio
+    let empty = parse_forge_issues_json("[]").expect("array vazio valido");
+    assert_eq!(empty.len(), 0);
+
+    // Escape unicode unescaping
+    let json = r#"[{"number": 5, "title": "\u0048\u0065\u006c\u006c\u006f"}]"#;
+    let issues = parse_forge_issues_json(json).expect("parse unicode");
+    assert_eq!(issues.len(), 1);
+    assert_eq!(issues[0].title, "Hello");
+}
