@@ -56,5 +56,14 @@ flowchart LR
    - Converte payload JSON típico de GitHub e Forgejo em `Vec<RemoteIssue>` com parsing tolerante a corpos vazios ou nulos.
 3. `test_lookback_buffer_calculation`:
    - Valida que `since` recebe desconto determinístico de 900s sem causar underflow para valores inferiores a 900.
-4. `test_system_forge_client_offline_mock_mode`:
-   - Valida comportamento seguro em modo isolado (quando variáveis de rede ou curl não estão disponíveis).
+4. `test_system_forge_client_construction`:
+   - Constrói o adaptador real `SystemForgeClient` preservando domínio e proprietário primário.
+5. `test_mutation_iso8601_leap_year_and_boundaries`:
+   - Assegura validação de anos bissextos e rejeição de meses e dias fora dos limites.
+6. `test_mutation_json_parser_unicode_and_empty`:
+   - Valida tolerância a arrays vazios e unescaping de sequências unicode.
+
+## 5. Status e Resultados da Validação
+- Status: Aprovado no Quality Gate (Fase 8).
+- `fmt`, `clippy` e testes incrementais 100% verdes com 0 advertências.
+- Suíte `test_adapters` (6/6), `test_file_store` (4/4) e `dd_tdd_scenarios` (7/7) passando com 100% de conformidade.
