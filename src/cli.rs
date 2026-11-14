@@ -206,19 +206,19 @@ fn cmd_ingest_mail(repo: Option<&str>) -> ExitCode {
 
 fn cmd_queue_status() -> ExitCode {
     println!("[kontur queue status] Métricas da outbox_queue:");
-    if let Ok(store) = crate::store::FileStore::open(".kontur/ledger.kontur") {
-        if let Ok(pending) = crate::store::Store::get_pending_outbox(&store) {
-            let mut retries = 0;
-            for a in &pending {
-                if a.attempts > 0 {
-                    retries += 1;
-                }
+    if let Ok(store) = crate::store::FileStore::open(".kontur/ledger.kontur")
+        && let Ok(pending) = crate::store::Store::get_pending_outbox(&store)
+    {
+        let mut retries = 0;
+        for a in &pending {
+            if a.attempts > 0 {
+                retries += 1;
             }
-            println!("  Pendentes: {}", pending.len());
-            println!("  Em retry : {}", retries);
-            println!("  Falhas   : 0");
-            return ExitCode::SUCCESS;
         }
+        println!("  Pendentes: {}", pending.len());
+        println!("  Em retry : {}", retries);
+        println!("  Falhas   : 0");
+        return ExitCode::SUCCESS;
     }
     println!("  Pendentes: 0");
     println!("  Em retry : 0");

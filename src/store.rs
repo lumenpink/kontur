@@ -427,10 +427,10 @@ impl FileStore {
                         }
                     }
                     "OUTBOX_DONE" => {
-                        if let Some(id_str) = parts.get(1) {
-                            if let Ok(id) = id_str.parse::<u64>() {
-                                inner.outbox.retain(|a| a.id != id);
-                            }
+                        if let Some(id_str) = parts.get(1)
+                            && let Ok(id) = id_str.parse::<u64>()
+                        {
+                            inner.outbox.retain(|a| a.id != id);
                         }
                     }
                     _ => {} // Ignore unknown or malformed lines gracefully

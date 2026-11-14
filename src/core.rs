@@ -630,16 +630,14 @@ pub fn handle_http_request<S: crate::store::Store>(
     webhook_secret: &str,
 ) -> HttpResponse {
     match (req.method.as_str(), req.path.as_str()) {
-        ("GET", "/health") => {
-            HttpResponse::ok("{\"status\":\"ok\",\"service\":\"kontur-daemon\"}")
-        }
+        ("GET", "/health") => HttpResponse::ok("{\"status\":\"ok\",\"service\":\"kontur-daemon\"}"),
         ("POST", "/hooks/gh") => {
             let sig = match req.header("X-Hub-Signature-256") {
                 Some(s) => s,
                 None => {
                     return HttpResponse::unauthorized(
                         "{\"error\":\"missing X-Hub-Signature-256\"}",
-                    )
+                    );
                 }
             };
             if !verify_webhook_signature(webhook_secret, req.body.as_bytes(), sig) {
@@ -653,9 +651,7 @@ pub fn handle_http_request<S: crate::store::Store>(
                 .or_else(|| req.header("X-Forgejo-Signature"));
             let sig = match sig {
                 Some(s) => s,
-                None => {
-                    return HttpResponse::unauthorized("{\"error\":\"missing signature\"}")
-                }
+                None => return HttpResponse::unauthorized("{\"error\":\"missing signature\"}"),
             };
             if !verify_webhook_signature(webhook_secret, req.body.as_bytes(), sig) {
                 return HttpResponse::unauthorized("{\"error\":\"invalid signature\"}");
@@ -669,9 +665,7 @@ pub fn handle_http_request<S: crate::store::Store>(
                 .or_else(|| req.header("X-Hub-Signature-256"));
             let sig = match sig {
                 Some(s) => s,
-                None => {
-                    return HttpResponse::unauthorized("{\"error\":\"missing signature\"}")
-                }
+                None => return HttpResponse::unauthorized("{\"error\":\"missing signature\"}"),
             };
             if !verify_webhook_signature(webhook_secret, req.body.as_bytes(), sig) {
                 return HttpResponse::unauthorized("{\"error\":\"invalid signature\"}");
