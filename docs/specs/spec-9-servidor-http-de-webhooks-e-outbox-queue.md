@@ -63,3 +63,11 @@ flowchart TD
    - Valida rejeição imediata com `403 Forbidden` se o desafio PoW for omitido ou incorreto.
 4. `test_outbox_queue_flush_lifecycle`:
    - Enfileira ações outbox no `FileStore` e executa flush determinístico, validando a evolução do status da fila.
+
+---
+
+## 5. Status e Resultados da Validação
+- Status: Aprovado no Quality Gate (Fase 8).
+- `cargo fmt --check` e `cargo clippy --all-targets -- -D warnings` limpos com zero advertências.
+- Suíte `test_daemon`, `test_inbox`, `test_adapters`, `test_file_store` e `dd_tdd_scenarios` 100% verdes (28 testes).
+- Subcomandos `kt queue status` e `kt queue flush` conectados deterministicamente ao `FileStore`.
