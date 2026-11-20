@@ -21,7 +21,7 @@ jobs:
             cccp check --strict
           fi
       - name: Format Check
-        run: cargo fmt -- --check
+        run: cargo fmt --check
       - name: Clippy Check
         run: cargo clippy --all-targets -- -D warnings
       - name: Run Tests

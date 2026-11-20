@@ -8,7 +8,7 @@
 
 ## 1. Contexto & Motivação
 
-O `kontur` (`kt`) necessita sincronizar tickets e espelhar issues entre o nó central soberano (Gambi — Forgejo) e os espelhos externos (Codeberg e GitHub). No Ticket #6, foi construída a infraestrutura de persistência determinística com `FileStore`.
+O `kontur` (`kt`) necessita sincronizar tickets e espelhar issues entre o nó central primário (Gambi — Forgejo) e os espelhos externos (Codeberg e GitHub). No Ticket #6, foi construída a infraestrutura de persistência determinística com `FileStore`.
 
 Atualmente, `src/adapters.rs` implementa apenas `MockForgeClient` para testes unitários em memória. O Ticket #7 introduz o adaptador de produção `SystemForgeClient`, responsável pela comunicação com as APIs remotas, cálculo do Lookback Buffer e reescrita de referências cruzadas (`#ID`).
 
